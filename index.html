@@ -36,6 +36,7 @@ pre{background:var(--code);border-radius:8px;padding:10px;margin:8px 0 0;font:12
 <h1>Vault test, stage 1</h1>
 <p class="mute">HyperEVM mainnet. Real money, small amounts. Every button asks your own wallet to sign; this page holds no keys.</p>
 <p class="warn">The contract is not audited. Only use money you can lose.</p>
+<p class="mute" id="diag">Page version 3. Checking for a wallet…</p>
 
 <div class="card">
   <h2>Wallet</h2>
@@ -56,6 +57,7 @@ pre{background:var(--code);border-radius:8px;padding:10px;margin:8px 0 0;font:12
   <p class="mute">One button. Your wallet will ask you to approve about 8 times. Twice the page will pause and ask you to do something in the Hyperliquid app; it carries on by itself when it sees you have done it. You can close the page and press Run again later: it picks up where it left off.</p>
   <button id="run">Run everything</button>
   <p id="now" style="font-weight:600;margin-top:10px"></p>
+  <p id="err" class="warn" style="margin-top:10px"></p>
 </div>
 
 <div class="card">
@@ -88,6 +90,12 @@ const ERC20 = ["function balanceOf(address) view returns (uint256)", "function a
 const DW = ["function deposit(uint256,uint32)", "function depositFor(address,uint256,uint32)"];
 const read = new ethers.JsonRpcProvider(RPC, CHAIN, {staticNetwork: true});
 let signer = null, me = null, account = null;
+let announced = null;
+window.addEventListener("eip6963:announceProvider", e => { if (!announced) announced = e.detail && e.detail.provider; diag(); });
+window.dispatchEvent(new Event("eip6963:requestProvider"));
+const eth = () => window.ethereum || announced;
+function diag() { const d = document.getElementById("diag"); if (d) d.textContent = "Page version 3. Wallet in this browser: " + (eth() ? "found" : "NOT found (open this page inside Rabby's own browser tab)") + (me ? ". Connected." : "."); }
+setTimeout(diag, 600); setTimeout(diag, 2500);
 try { account = localStorage.getItem("stage1.account"); } catch (e) {}
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 6, p = 4) => Number(ethers.formatUnits(v, d)).toLocaleString("en-US", {maximumFractionDigits: p});
@@ -135,21 +143,29 @@ async function refresh() {
 }
 
 async function connect() {
-  if (!window.ethereum) { log("No wallet found. Open this page inside your wallet's browser."); return; }
-  const bp = new ethers.BrowserProvider(window.ethereum);
-  await bp.send("eth_requestAccounts", []);
-  try { await bp.send("wallet_switchEthereumChain", [{chainId: CHAIN_HEX}]); }
-  catch (e) { await bp.send("wallet_addEthereumChain", [{chainId: CHAIN_HEX, chainName: "HyperEVM", nativeCurrency: {name: "HYPE", symbol: "HYPE", decimals: 18}, rpcUrls: [RPC]}]); }
-  const net = await (new ethers.BrowserProvider(window.ethereum)).getNetwork();
-  if (Number(net.chainId) !== CHAIN) { log("Wrong network: switch the wallet to HyperEVM (999)."); return; }
-  signer = await (new ethers.BrowserProvider(window.ethereum)).getSigner();
+  const e = eth();
+  if (!e) throw new Error("No wallet found in this browser. Open this page inside Rabby's browser.");
+  const req = (method, params) => e.request({method, params: params || []});
+  const accounts = await req("eth_requestAccounts");
+  if (!accounts || !accounts.length) throw new Error("The wallet did not share an address.");
+  let chain = await req("eth_chainId");
+  if (parseInt(chain, 16) !== CHAIN) {
+    try { await req("wallet_switchEthereumChain", [{chainId: CHAIN_HEX}]); }
+    catch (err) {
+      try { await req("wallet_addEthereumChain", [{chainId: CHAIN_HEX, chainName: "HyperEVM", nativeCurrency: {name: "HYPE", symbol: "HYPE", decimals: 18}, rpcUrls: [RPC], blockExplorerUrls: ["https://hyperevmscan.io"]}]); }
+      catch (err2) { throw new Error("Could not switch the wallet to HyperEVM. In Rabby, pick the HyperEVM network for this site, then press again. (" + (err2.message || err.message || "") + ")"); }
+    }
+    chain = await req("eth_chainId");
+    if (parseInt(chain, 16) !== CHAIN) throw new Error("The wallet is on chain " + parseInt(chain, 16) + ", not HyperEVM (999). Switch it in Rabby, then press again.");
+  }
+  signer = await (new ethers.BrowserProvider(e)).getSigner();
   me = await signer.getAddress();
   $("connect").textContent = "Connected";
   log("connected " + me);
-  refresh();
+  diag(); refresh();
 }
 async function tx(label, promise) {
-  log(label + ": waiting for your wallet…");
+  log(label + ": waiting for your wallet…"); $("now").textContent = "Check your wallet: approve \"" + label + "\"";
   const t = await promise;
   log(label + ": sent " + t.hash);
   const r = await t.wait();
@@ -222,7 +238,8 @@ async function runAll() {
   }
   now("Finished. Your wallet's USDC and your Hyperliquid balance are shown above.");
 }
-function guard(btn, fn) { btn.onclick = async () => { if (!signer) { log("Connect your wallet first."); return; } btn.disabled = true; try { await fn(); } catch (e) { $("now").textContent = ""; log("STOPPED: " + (e.shortMessage || e.reason || e.message)); } btn.disabled = false; refresh(); }; }
+function showErr(e) { const m = (e && (e.shortMessage || e.reason || (e.info && e.info.error && e.info.error.message) || e.message)) || String(e); $("now").textContent = ""; $("err").textContent = "Stopped: " + m; log("STOPPED: " + m); }
+function guard(btn, fn) { btn.onclick = async () => { $("err").textContent = ""; btn.disabled = true; try { if (!signer) { $("now").textContent = "Connecting to your wallet…"; await connect(); } await fn(); } catch (e) { showErr(e); } btn.disabled = false; refresh(); }; }
 guard($("run"), runAll);
 guard($("b-copy"), () => copy(0, "BTC"));
 guard($("b-recall"), () => tx("recall everything", H(signer).recallAll()));
@@ -240,7 +257,7 @@ async function copy(perp, coin) {
   if (fills.length) log("last fill: " + fills[0].side + " " + fills[0].sz + " " + fills[0].coin + " at " + fills[0].px + ", fee " + fills[0].fee);
 }
 
-$("connect").onclick = () => connect().catch(e => log("connect failed: " + (e.shortMessage || e.message)));
+$("connect").onclick = () => { $("err").textContent = ""; connect().catch(showErr); };
 $("refresh").onclick = refresh;
 $("useaddr").onclick = async () => { const v = $("addr").value.trim(); if (!ethers.isAddress(v)) { log("not an address"); return; } try { harness = ethers.getAddress(v); account = await H().core(); localStorage.setItem("stage1.harness", harness); localStorage.setItem("stage1.account", account); log("using helper " + harness + ", account " + account); refresh(); } catch (e) { harness = null; log("that address is not a helper contract"); } };
 $("copylog").onclick = async () => { try { await navigator.clipboard.writeText(lines.join("\n")); log("log copied"); } catch (e) { log("could not copy; select the text instead"); } };
