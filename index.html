@@ -36,7 +36,7 @@ pre{background:var(--code);border-radius:8px;padding:10px;margin:8px 0 0;font:12
 <h1>Vault test, stage 1</h1>
 <p class="mute">HyperEVM mainnet. Real money, small amounts. Every button asks your own wallet to sign; this page holds no keys.</p>
 <p class="warn">The contract is not audited. Only use money you can lose.</p>
-<p class="mute" id="diag">Page version 3. Checking for a wallet…</p>
+<p class="mute" id="diag">Page version 4. Checking for a wallet…</p>
 
 <div class="card">
   <h2>Wallet</h2>
@@ -56,6 +56,12 @@ pre{background:var(--code);border-radius:8px;padding:10px;margin:8px 0 0;font:12
   <h2>Run the test</h2>
   <p class="mute">One button. Your wallet will ask you to approve about 8 times. Twice the page will pause and ask you to do something in the Hyperliquid app; it carries on by itself when it sees you have done it. You can close the page and press Run again later: it picks up where it left off.</p>
   <button id="run">Run everything</button>
+  <div id="guide" class="card" style="display:none;margin:12px 0 0;border-color:var(--go)">
+    <h2>What to do now</h2>
+    <p id="guidetext" style="font-weight:600"></p>
+    <ol id="guidesteps" class="mute" style="margin:6px 0 10px;padding-left:20px"></ol>
+    <a id="guidelink" href="https://app.hyperliquid.xyz/trade/BTC" style="display:none"><button class="alt" type="button">Open Hyperliquid (BTC)</button></a>
+  </div>
   <p id="now" style="font-weight:600;margin-top:10px"></p>
   <p id="err" class="warn" style="margin-top:10px"></p>
 </div>
@@ -94,7 +100,7 @@ let announced = null;
 window.addEventListener("eip6963:announceProvider", e => { if (!announced) announced = e.detail && e.detail.provider; diag(); });
 window.dispatchEvent(new Event("eip6963:requestProvider"));
 const eth = () => window.ethereum || announced;
-function diag() { const d = document.getElementById("diag"); if (d) d.textContent = "Page version 3. Wallet in this browser: " + (eth() ? "found" : "NOT found (open this page inside Rabby's own browser tab)") + (me ? ". Connected." : "."); }
+function diag() { const d = document.getElementById("diag"); if (d) d.textContent = "Page version 4. Wallet in this browser: " + (eth() ? "found" : "NOT found (open this page inside Rabby's own browser tab)") + (me ? ". Connected." : "."); }
 setTimeout(diag, 600); setTimeout(diag, 2500);
 try { account = localStorage.getItem("stage1.account"); } catch (e) {}
 const $ = id => document.getElementById(id);
@@ -140,7 +146,9 @@ async function refresh() {
     }
     kv($("status"), rows);
   } catch (e) { log("refresh failed: " + (e.shortMessage || e.message)); }
+  guide();
 }
+setInterval(guide, 8000);
 
 async function connect() {
   const e = eth();
@@ -183,6 +191,33 @@ const H = (runner) => new ethers.Contract(harness, HARNESS_ABI, runner || read);
 const now = s => { $("now").textContent = s; if (s) log(s); };
 const btcOf = async (user) => { const p = await hl({type: "clearinghouseState", user}); const x = p.assetPositions.find(a => a.position.coin === "BTC"); return x ? Number(x.position.szi) : 0; };
 
+const OPEN_STEPS = ["Tap the button below. Hyperliquid opens on the BTC market.", "Connect this same wallet there. Your $15 is already in it.", "Choose Market, Buy / Long, and a size of about $12. Leverage does not matter.", "Place the order, then come back to this page and press Run everything."];
+const CLOSE_STEPS = ["Tap the button below to open Hyperliquid.", "Find your BTC position at the bottom and press Close (Market).", "Come back to this page and press Run everything."];
+function setGuide(text, steps, link) {
+  $("guide").style.display = text ? "block" : "none";
+  $("guidetext").textContent = text || "";
+  const ol = $("guidesteps"); ol.innerHTML = "";
+  for (const s of steps || []) { const li = document.createElement("li"); li.textContent = s; ol.append(li); }
+  $("guidelink").style.display = link ? "block" : "none";
+}
+async function guide() {
+  try {
+    if (!harness) { setGuide(""); return; }
+    if (!account) account = await H().core();
+    const owner = me || await core().trader();
+    const stage = Number(await H().stage());
+    if (stage === 1) return setGuide("Press Run everything. The account is being opened.");
+    if (stage === 3) return setGuide("Press Run everything to collect the money and finish.");
+    if (stage === 4) return setGuide("Finished. Nothing more to do.");
+    const [mine, theirs, p, fills] = await Promise.all([btcOf(owner), btcOf(account), core().previewCopy(0), hl({type: "userFills", user: account})]);
+    if (p.needed) return setGuide("Press Run everything: the contract is ready to copy your BTC position.");
+    if (mine === 0 && theirs === 0 && fills.length > 0) return setGuide("Press Run everything to bring the money back and finish.");
+    if (mine === 0) return setGuide("Your turn: open a BTC long of about $12 on Hyperliquid.", OPEN_STEPS, true);
+    if (theirs === 0 && fills.length === 0) return setGuide("Your BTC position is too small to copy. Make it at least $12.", OPEN_STEPS.slice(0, 3), true);
+    return setGuide("Copied. Your turn: close your BTC position on Hyperliquid.", CLOSE_STEPS, true);
+  } catch (e) { /* the guide is a convenience; the log has the detail */ }
+}
+
 async function ensureUsdc() {
   const bal = await usdc().balanceOf(me);
   if (bal >= TOTAL) return;
@@ -221,9 +256,7 @@ async function runAll() {
       const [mine, theirs, p, fills] = await Promise.all([btcOf(me), btcOf(account), core().previewCopy(0), hl({type: "userFills", user: account})]);
       if (p.needed) { $("now").textContent = ""; try { await copy(0, "BTC"); } catch (e) { if (!/OrderPending|0x13c7b277/.test(String(e.data || e.message))) throw e; log("last order still settling, waiting"); } await sleep(8000); continue; }
       if (mine === 0 && theirs === 0 && fills.length > 0) break;
-      if (mine === 0) $("now").textContent = "Your turn: in the Hyperliquid app, open a BTC long of about $12 with this wallet. I am watching.";
-      else if (theirs === 0 && fills.length === 0) $("now").textContent = "I see your BTC position, but it is too small to copy. Make it at least $12.";
-      else $("now").textContent = "Copied. Your turn: close your BTC position in the Hyperliquid app. I am watching.";
+      $("now").textContent = ""; await guide();
       await sleep(5000);
     }
     now("Both flat. Asking Hyperliquid for the money back…");
