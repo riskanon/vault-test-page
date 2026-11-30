@@ -36,7 +36,7 @@ pre{background:var(--code);border-radius:8px;padding:10px;margin:8px 0 0;font:12
 <h1>Coin test</h1>
 <p class="mute">Mainnet, real money. Launches one full vault across Elysium and HyperEVM: a coin anyone can buy in other apps, and a Hyperliquid account that mirrors your wallet. Every transaction is signed by your own wallet; this page holds no keys.</p>
 <p class="warn">The contracts are not audited. Only use money you can lose.</p>
-<p class="mute" id="diag">Coin page version 1. Checking for a wallet…</p>
+<p class="mute" id="diag">Coin page version 2. Checking for a wallet…</p>
 
 <div class="card">
   <h2>Launch</h2>
@@ -58,10 +58,10 @@ pre{background:var(--code);border-radius:8px;padding:10px;margin:8px 0 0;font:12
   <h2>Move the money (you are the operator)</h2>
   <p class="mute">The keeper keeps the coin's price right and reports the account's value. Moving money between the vault and Hyperliquid is your call, with these buttons.</p>
   <div class="step">
-    <button class="alt" id="o-push">Send the vault's spare USDC to trade (fast route)</button>
+    <div class="row"><input id="amount" inputmode="decimal" value="20"><span class="mute" style="flex:0 0 auto">USDC</span></div>
+    <button class="alt" id="o-push">Send that much of the vault's USDC to trade (fast route)</button>
     <button class="alt" id="o-in">Put arrived USDC into Hyperliquid</button>
     <button class="alt" id="o-report">Report the account's value now</button>
-    <div class="row"><input id="amount" inputmode="decimal" value="10"><span class="mute" style="flex:0 0 auto">USDC</span></div>
     <button class="alt" id="o-recall">Pull that much back from Hyperliquid</button>
     <button class="alt" id="o-return">Send the box's USDC back to the vault</button>
     <button class="alt" id="o-requote">Update the coin's quotes now</button>
@@ -133,7 +133,7 @@ window.addEventListener("eip6963:announceProvider", e => { if (!announced) annou
 window.dispatchEvent(new Event("eip6963:requestProvider"));
 const eth = () => window.ethereum || announced;
 const $ = id => document.getElementById(id);
-function diag() { $("diag").textContent = "Coin page version 1. Wallet in this browser: " + (eth() ? "found" : "NOT found (open this page inside Rabby's own browser tab)") + (me ? ". Connected." : "."); }
+function diag() { $("diag").textContent = "Coin page version 2. Wallet in this browser: " + (eth() ? "found" : "NOT found (open this page inside Rabby's own browser tab)") + (me ? ". Connected." : "."); }
 setTimeout(diag, 600); setTimeout(diag, 2500);
 const fmt = (v, d = 6, p = 4) => Number(ethers.formatUnits(v, d)).toLocaleString("en-US", {maximumFractionDigits: p});
 const lines = [];
@@ -297,8 +297,8 @@ async function keeperPower(turnOn) { const t = ts(); await signed("/power", "Vau
 const amountIn = () => { const v = Number($("amount").value); need(v > 0 && v <= 1000, "Enter an amount between 0 and 1000 USDC."); return U(v); };
 async function opPush() {
   const v = C("e", plan.vault, ABI.vault), idle = await v.idleAssets();
-  const amount = idle * 8n / 10n; // keep a fifth in the vault for sellers
-  need(amount >= U(5), "The vault has less than about 6 USDC spare. Buy some of the coin first.");
+  const amount = amountIn();
+  need(amount <= idle * 8n / 10n, "That is more than 80% of the vault's spare USDC ($" + fmt(idle) + "). A fifth stays for sellers.");
   need(await C("e", plan.adapter, ABI.adapter).isSettled(), "The vault is waiting for a value report. Try again in a couple of minutes.");
   const s = await on("e");
   await tx("send " + fmt(amount) + " USDC to trade", C("e", plan.vault, ABI.vault, s).pushToCore(amount));
