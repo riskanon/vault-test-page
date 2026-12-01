@@ -36,7 +36,7 @@ pre{background:var(--code);border-radius:8px;padding:10px;margin:8px 0 0;font:12
 <h1>Launch a vault</h1>
 <p class="mute">Mainnet, real money. One free signature from the admin wallet launches a vault for one trader: a coin on Elysium anyone can buy in other apps, and a Hyperliquid account that copies the trader. The keeper sends every transaction; this page holds no keys.</p>
 <p class="warn">The contracts are not audited and the admin wallet can change them. Only use money you can lose.</p>
-<p class="mute" id="diag">Launch page version 2. Checking for a wallet…</p>
+<p class="mute" id="diag">Launch page version 3. Checking for a wallet…</p>
 
 <div class="card" style="border-color:var(--go)">
   <h2>Where things stand</h2>
@@ -98,7 +98,7 @@ pre{background:var(--code);border-radius:8px;padding:10px;margin:8px 0 0;font:12
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
 <script>
 "use strict";
-const SYS = {"admin":"0xB7203219CF90a369a7751B94cD449Ff16eC04Cfb","operator":"0xC78519b0751cA3C1A486aE7E6556f4ed5EEc0c75","hashes":{"vault":"0x55c4b43c26509438ad1baa6b4d90de82f1f8db25020567c2fb674771c18d456b","adapter":"0xe7449fddfa022d5cd9ab9bbfad73f3986923d47fe91770130ef37f61bfd5170f","box":"0x6c198690ba21974fc093a908d86d39d636380326956c044c3d91b73d88c7b4e6","account":"0xde7dc3275577bbeecf0392079d6fa29a7e4d4f0e57c857ccb62dcaaed6b15764"},"h":{"settings":"0x23D406E46788F3D591d06619594B07FBfE4cb4d7","messenger":"0xA748B132c4b5f90eDC0Fe2E145181563C3857a84","coreBeacon":"0xF1F1B92d050418152EE0082D812A6ad71FE59A6b","boxBeacon":"0x55cCe5F20d48968a7540B1699ba30a793EB03d26","factory":"0xa1C01069562FACb6E95F19F070391fBA6B3F6045"},"e":{"settings":"0x23D406E46788F3D591d06619594B07FBfE4cb4d7","messenger":"0xc1d8aAfd49b7D69B69742Ff6cC0a8ff9D9E2b171","poolBeacon":"0x30a056CD10137Eb5F5346DECbBCEA84338453Cc6","vaultBeacon":"0x59Ce18b2f3fe2B07119cF82793c2B9a02cbc66E4","coreBeacon":"0x9da9DB796F9Cef0c98EeD8F98F203B3B9B443f5e","factory":"0x559319B9BA2e1F8ce8FB4Ace9754761afDF840EB"}};
+const SYS = {"admin":"0xB7203219CF90a369a7751B94cD449Ff16eC04Cfb","operator":"0xC78519b0751cA3C1A486aE7E6556f4ed5EEc0c75","hashes":{"vault":"0xf37219c3b622d3f011954a4acdc0133d7c4dde76fa26a89021dde4d5c7049be8","adapter":"0xf70d659ac786d546c24e5557a3fc2e825be5636cc449b4daf746cbbacd66717f","box":"0x1b93eef4a3f7c6e37668c0d7e51e14258a4c7d6f3292c71337a759f42019a849","account":"0x40313b3630a558509edd22f2c096e2a6e51e63987cd0c6dbe441ac977c371da8"},"h":{"settings":"0x65c052b6dF6EC66dd595F6D308D42E8AdE64bCB2","messenger":"0x34e0A1798Af91d07b57040A5d95E4C3E84DC1bC3","coreBeacon":"0x9a66268a59fa41469FD66dCaEe57822B7B11bc4d","boxBeacon":"0x8135224d03cBc0983ef157CA3AdAcd5B437d6670","factory":"0xe9D58cB0B2866fa09e16472B0069a37Bd13c4af1"},"e":{"settings":"0x65c052b6dF6EC66dd595F6D308D42E8AdE64bCB2","messenger":"0xACa36A678C1eAb91e290d9Fc51D5331aeb854608","poolBeacon":"0x06928d43a65a6Cd5efe07ce210121b3309731644","vaultBeacon":"0xb2703dC90e02B4D8cD27B543Be482CCF546f28E4","coreBeacon":"0xb71bC36Bd6Fa2fCd136b08937714DBaa5b3304D8","factory":"0x07d0806642D0ee4c760eDfE6B673272A53Fa9Cc8"}};
 const KEEPER = "https://vault-keeper-v2.riskanonymous.workers.dev";
 const NET = {
   h: {id: 999, hex: "0x3e7", name: "HyperEVM", rpc: "https://rpc.hyperliquid.xyz/evm"},
@@ -120,7 +120,7 @@ window.addEventListener("eip6963:announceProvider", e => { if (!announced) annou
 window.dispatchEvent(new Event("eip6963:requestProvider"));
 const eth = () => window.ethereum || announced;
 const $ = id => document.getElementById(id);
-function diag() { $("diag").textContent = "Launch page version 2. Wallet in this browser: " + (eth() ? "found" : "NOT found (open this page inside Rabby's own browser tab)") + (me ? ". Connected." : "."); }
+function diag() { $("diag").textContent = "Launch page version 3. Wallet in this browser: " + (eth() ? "found" : "NOT found (open this page inside Rabby's own browser tab)") + (me ? ". Connected." : "."); }
 setTimeout(diag, 600); setTimeout(diag, 2500);
 const fmt = (v, d = 6, p = 4) => Number(ethers.formatUnits(v, d)).toLocaleString("en-US", {maximumFractionDigits: p});
 const lines = [];
@@ -197,7 +197,7 @@ async function fastLaneFor(p) {
 async function launch() {
   need(isAdmin(), "Connect the admin wallet " + SYS.admin + " to sign. This wallet is " + me + ".");
   const k = await keeperStatus();
-  need(same(k.gasAddress, SYS.operator) && same(k.owner, SYS.admin), "The keeper does not match this page's plan. Do not sign; tell Todd.");
+  need(same(k.gasAddress, SYS.operator) && same(k.owner, SYS.admin) && k.system && same(k.system.e.factory, SYS.e.factory) && same(k.system.h.factory, SYS.h.factory), "The keeper and this page were built from different plans. Do not sign; reload the page, and if it still says this tell Todd.");
   need(!k.launch, "A launch is already under way for trader " + (k.launch && k.launch.trader) + ". This keeper looks after one vault.");
   const p = place(traderInput());
   need(!(await hasCode("e", p.vault)), "That trader already has a vault: " + p.vault);
