@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Launch a vault</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14171c;--mute:#5b6470;--line:#d9dde3;--go:#0b6bcb;--goink:#fff;--warn:#b42318;--ok:#177245;--code:#eef1f5}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1216;--card:#181c22;--ink:#e8ebef;--mute:#9aa4b1;--line:#2a313b;--go:#3b8ee6;--goink:#fff;--warn:#ff8a7a;--ok:#5fd39a;--code:#11151a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,Helvetica,Arial,sans-serif;padding:16px 16px 60px}
+main{max-width:640px;margin:0 auto}
+h1{font-size:22px;margin:4px 0 2px}
+h2{font-size:16px;margin:0 0 4px}
+p{margin:6px 0}
+.mute{color:var(--mute);font-size:14px}
+.warn{color:var(--warn);font-size:14px;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.step{display:grid;grid-template-columns:1fr;gap:8px}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 14px;background:var(--go);color:var(--goink);min-height:44px;width:100%}
+button.alt{background:transparent;color:var(--go);border:1px solid var(--go)}
+button:disabled{opacity:.45}
+input{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+pre{background:var(--code);border-radius:8px;padding:10px;margin:8px 0 0;font:12.5px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;max-height:340px;overflow:auto}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:14px}
+.kv b{font-weight:600;color:var(--mute)}
+.kv span{word-break:break-all;font-variant-numeric:tabular-nums}
+.num{display:inline-block;min-width:22px;height:22px;border-radius:11px;background:var(--line);text-align:center;font-size:13px;font-weight:700;line-height:22px;margin-right:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>Launch a vault</h1>
+<p class="mute">Mainnet, real money. One free signature from the admin wallet launches a vault for one trader: a coin on Elysium anyone can buy in other apps, and a Hyperliquid account that copies the trader. The keeper sends every transaction; this page holds no keys.</p>
+<p class="warn">The contracts are not audited and the admin wallet can change them. Only use money you can lose.</p>
+<p class="mute" id="diag">Launch page version 1. Checking for a wallet…</p>
+
+<div class="card" style="border-color:var(--go)">
+  <h2>Where things stand</h2>
+  <p id="guidetext" style="font-weight:600">Loading…</p>
+  <p id="now" style="font-weight:600;margin-top:10px"></p>
+  <p id="err" class="warn" style="margin-top:10px"></p>
+</div>
+
+<div class="card">
+  <h2><span class="num">1</span>Fund the keeper (any wallet, HyperEVM)</h2>
+  <p class="mute">The keeper pays the gas for setup and for looking after the vault, and carries part of it to Elysium by itself. The factory needs 2 USDC to open the vault's Hyperliquid account. Use whichever wallet holds the money; both are plain sends you can also make from any app.</p>
+  <div class="kv" id="needs"></div>
+  <div class="step" style="margin-top:10px">
+    <button class="alt" id="f-gas">Send 0.3 HYPE to the keeper</button>
+    <button class="alt" id="f-usdc">Send 2 USDC to the factory</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2><span class="num">2</span>Sign to launch (admin wallet)</h2>
+  <p class="mute">Whose trades should this vault copy? Paste their Hyperliquid wallet address.</p>
+  <input id="trader" placeholder="0x… the trader's wallet" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="kv" id="preview" style="margin-top:10px"></div>
+  <button id="run" style="margin-top:10px">Sign to launch</button>
+  <p class="mute" style="margin-top:8px">The signature costs nothing and moves no money. It names the trader and the fast-route address shown above, and it is the keeper's go to set up the system (the first time) and create the vault.</p>
+</div>
+
+<div class="card">
+  <h2>The coin</h2>
+  <div class="kv" id="coin"><b>Coin</b><span>not launched yet</span></div>
+  <div class="step" style="margin-top:10px"><a id="l-relay" target="_blank" rel="noopener"><button class="alt" type="button">Open in Relay's swap</button></a><a id="l-dex" target="_blank" rel="noopener"><button class="alt" type="button">Open its DexScreener page</button></a></div>
+</div>
+
+<div class="card">
+  <h2>The vault</h2>
+  <div class="kv" id="status"><b>Vault</b><span>not launched yet</span></div>
+  <div class="row" style="margin-top:10px"><button class="alt" id="refresh">Refresh</button></div>
+</div>
+
+<div class="card">
+  <h2>Keeper</h2>
+  <div class="kv" id="keeper"><b>State</b><span>loading…</span></div>
+  <div class="step" style="margin-top:10px"><button class="alt" id="k-on">Switch keeper ON (admin signs)</button><button class="alt" id="k-off">Switch keeper OFF (admin signs)</button></div>
+</div>
+
+<div class="card">
+  <h2>You</h2>
+  <button id="connect">Connect wallet</button>
+  <div class="kv" id="wallet" style="margin-top:10px"></div>
+</div>
+
+<div class="card">
+  <h2>Log</h2>
+  <div class="row"><button class="alt" id="copylog">Copy log</button></div>
+  <pre id="log">Nothing yet.</pre>
+</div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+<script>
+"use strict";
+const SYS = {"admin":"0xB7203219CF90a369a7751B94cD449Ff16eC04Cfb","operator":"0xC78519b0751cA3C1A486aE7E6556f4ed5EEc0c75","hashes":{"vault":"0x55c4b43c26509438ad1baa6b4d90de82f1f8db25020567c2fb674771c18d456b","adapter":"0xe7449fddfa022d5cd9ab9bbfad73f3986923d47fe91770130ef37f61bfd5170f","box":"0x6c198690ba21974fc093a908d86d39d636380326956c044c3d91b73d88c7b4e6","account":"0xde7dc3275577bbeecf0392079d6fa29a7e4d4f0e57c857ccb62dcaaed6b15764"},"h":{"settings":"0x23D406E46788F3D591d06619594B07FBfE4cb4d7","messenger":"0xA748B132c4b5f90eDC0Fe2E145181563C3857a84","coreBeacon":"0xF1F1B92d050418152EE0082D812A6ad71FE59A6b","boxBeacon":"0x55cCe5F20d48968a7540B1699ba30a793EB03d26","factory":"0xa1C01069562FACb6E95F19F070391fBA6B3F6045"},"e":{"settings":"0x23D406E46788F3D591d06619594B07FBfE4cb4d7","messenger":"0xc1d8aAfd49b7D69B69742Ff6cC0a8ff9D9E2b171","poolBeacon":"0x30a056CD10137Eb5F5346DECbBCEA84338453Cc6","vaultBeacon":"0x59Ce18b2f3fe2B07119cF82793c2B9a02cbc66E4","coreBeacon":"0x9da9DB796F9Cef0c98EeD8F98F203B3B9B443f5e","factory":"0x559319B9BA2e1F8ce8FB4Ace9754761afDF840EB"}};
+const KEEPER = "https://vault-keeper-v2.riskanonymous.workers.dev";
+const NET = {
+  h: {id: 999, hex: "0x3e7", name: "HyperEVM", rpc: "https://rpc.hyperliquid.xyz/evm"},
+  e: {id: 99901, hex: "0x1863d", name: "Elysium", rpc: "https://rpc.elysium.kinetiq.xyz"},
+};
+const A = {usdcH: "0xb88339CB7199b77E23DB6E890353E22632Ba630f", usdcE: "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65"};
+const coder = ethers.AbiCoder.defaultAbiCoder();
+const ERC20 = ["function balanceOf(address) view returns (uint256)", "function transfer(address,uint256) returns (bool)"];
+const ABI = {
+  core: ["function coreAccountExists() view returns (bool)", "function coreEquity() view returns (uint256)"],
+  box: ["function idle() view returns (uint256)", "function wanted() view returns (uint256)"],
+  adapter: ["function isSettled() view returns (bool)", "function fastInFlight() view returns (uint256)", "function last() view returns (uint64 seq, uint64 timestamp, uint256 holdings, uint256, uint256, uint256, uint256, uint256, uint256)"],
+  vault: ["function sharePrice() view returns (uint256)", "function totalAssets() view returns (uint256)", "function idleAssets() view returns (uint256)", "function outstandingSupply() view returns (uint256)", "function symbol() view returns (string)", "function sendable() view returns (uint256)"],
+  pool: ["function held() view returns (uint256 assets, uint256 coins)", "function opened() view returns (bool)"],
+};
+const R = {h: new ethers.JsonRpcProvider(NET.h.rpc, 999, {staticNetwork: true, batchMaxCount: 1}), e: new ethers.JsonRpcProvider(NET.e.rpc, 99901, {staticNetwork: true, batchMaxCount: 1})};
+let signer = null, me = null, announced = null, K = null, busy = false;
+window.addEventListener("eip6963:announceProvider", e => { if (!announced) announced = e.detail && e.detail.provider; diag(); });
+window.dispatchEvent(new Event("eip6963:requestProvider"));
+const eth = () => window.ethereum || announced;
+const $ = id => document.getElementById(id);
+function diag() { $("diag").textContent = "Launch page version 1. Wallet in this browser: " + (eth() ? "found" : "NOT found (open this page inside Rabby's own browser tab)") + (me ? ". Connected." : "."); }
+setTimeout(diag, 600); setTimeout(diag, 2500);
+const fmt = (v, d = 6, p = 4) => Number(ethers.formatUnits(v, d)).toLocaleString("en-US", {maximumFractionDigits: p});
+const lines = [];
+function log(s) { lines.push(new Date().toISOString().slice(11, 19) + " " + s); $("log").textContent = lines.join("\n"); $("log").scrollTop = 1e9; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function need(c, m) { if (!c) throw new Error(m); }
+function kv(el, rows) { el.innerHTML = ""; for (const [k, v] of rows) { const b = document.createElement("b"); b.textContent = k; const s = document.createElement("span"); s.textContent = v; el.append(b, s); } }
+const C = (net, addr, abi, run) => new ethers.Contract(addr, abi, run || R[net]);
+const hasCode = async (net, addr) => (await R[net].getCode(addr)) !== "0x";
+const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+const isAdmin = () => same(me, SYS.admin);
+
+async function connect() {
+  const e = eth();
+  if (!e) throw new Error("No wallet found in this browser. Open this page inside Rabby's browser.");
+  const accounts = await e.request({method: "eth_requestAccounts", params: []});
+  need(accounts && accounts.length, "The wallet did not share an address.");
+  me = ethers.getAddress(accounts[0]);
+  $("connect").textContent = "Connected"; log("connected " + me); diag();
+  if (e.on && !connect.wired) { connect.wired = true; e.on("accountsChanged", a => { me = a && a.length ? ethers.getAddress(a[0]) : null; signer = null; log("wallet changed to " + me); refresh(); }); }
+}
+async function on(net) {
+  const e = eth(), n = NET[net];
+  const req = (method, params) => e.request({method, params: params || []});
+  if (parseInt(await req("eth_chainId"), 16) !== n.id) {
+    $("now").textContent = "Switching your wallet to " + n.name + "…";
+    try { await req("wallet_switchEthereumChain", [{chainId: n.hex}]); }
+    catch (err) {
+      try { await req("wallet_addEthereumChain", [{chainId: n.hex, chainName: n.name, nativeCurrency: {name: "HYPE", symbol: "HYPE", decimals: 18}, rpcUrls: [n.rpc]}]); }
+      catch (err2) { throw new Error("Could not switch the wallet to " + n.name + " (chain " + n.id + "). Add or pick that network in Rabby, then press again."); }
+    }
+    for (let i = 0; i < 10 && parseInt(await req("eth_chainId"), 16) !== n.id; i++) await sleep(500);
+    need(parseInt(await req("eth_chainId"), 16) === n.id, "The wallet is not on " + n.name + ". Switch it in Rabby, then press again.");
+  }
+  signer = await (new ethers.BrowserProvider(e)).getSigner();
+  $("now").textContent = "";
+  return signer;
+}
+async function tx(label, promise) {
+  log(label + ": waiting for your wallet…"); $("now").textContent = "Check your wallet: approve \"" + label + "\"";
+  const t = await promise; log(label + ": sent " + t.hash);
+  const r = await t.wait(); log(label + ": " + (r.status === 1 ? "confirmed" : "FAILED"));
+  if (r.status !== 1) throw new Error(label + " failed");
+  $("now").textContent = ""; return r;
+}
+
+/** Where a trader's contracts are or will be. The same sums the factories do on chain. */
+function place(trader) {
+  const salt = ethers.keccak256(coder.encode(["address"], [trader]));
+  const at = (factory, hash) => ethers.getCreate2Address(factory, salt, hash);
+  const vault = at(SYS.e.factory, SYS.hashes.vault), box = at(SYS.h.factory, SYS.hashes.box);
+  return {trader, vault, adapter: at(SYS.e.factory, SYS.hashes.adapter), box, account: at(SYS.h.factory, SYS.hashes.account),
+    intake: ethers.getCreateAddress({from: box, nonce: 1}), pool: ethers.getCreateAddress({from: vault, nonce: 1})};
+}
+function traderInput() {
+  const t = $("trader").value.trim();
+  need(ethers.isAddress(t), "Paste the trader's wallet address first (0x… 40 characters).");
+  need(!same(t, SYS.admin) || confirm("That is the admin wallet itself. Copy the admin wallet's own trades?"), "Pick the trader's address.");
+  return ethers.getAddress(t);
+}
+/** The fast route: a Relay address on Elysium whose deposits are delivered to this vault's box. Refunds go to the vault. */
+async function fastLaneFor(p) {
+  const key = "launch.lane." + p.trader.toLowerCase();
+  try { const saved = JSON.parse(localStorage.getItem(key) || "null"); if (saved && ethers.isAddress(saved.fastLane)) return saved.fastLane; } catch (e) {}
+  const q = await (await fetch("https://api.relay.link/quote", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({user: p.vault, recipient: p.box, refundTo: p.vault, originChainId: 99901, destinationChainId: 999, originCurrency: A.usdcE.toLowerCase(), destinationCurrency: A.usdcH.toLowerCase(), amount: "100000000", tradeType: "EXACT_INPUT", useDepositAddress: true})})).json();
+  const lane = q.steps && q.steps[0] && q.steps[0].depositAddress;
+  need(lane && ethers.isAddress(lane), "Relay did not return a deposit address: " + JSON.stringify(q).slice(0, 200));
+  const fastLane = ethers.getAddress(lane);
+  try { localStorage.setItem(key, JSON.stringify({fastLane, request: q.steps[0].requestId})); } catch (e) {}
+  log("fast route for box " + p.box + ": " + fastLane + " (Relay request " + q.steps[0].requestId + ")");
+  return fastLane;
+}
+
+async function launch() {
+  need(isAdmin(), "Connect the admin wallet " + SYS.admin + " to sign. This wallet is " + me + ".");
+  const k = await keeperStatus();
+  need(same(k.gasAddress, SYS.operator) && same(k.owner, SYS.admin), "The keeper does not match this page's plan. Do not sign; tell Todd.");
+  need(!k.launch, "A launch is already under way for trader " + (k.launch && k.launch.trader) + ". This keeper looks after one vault.");
+  const p = place(traderInput());
+  need(!(await hasCode("e", p.vault)), "That trader already has a vault: " + p.vault);
+  const fastLane = await fastLaneFor(p);
+  kv($("preview"), [["Trader", p.trader], ["Coin will be at (Elysium)", p.vault], ["Custody box (HyperEVM)", p.box], ["Fast route address", fastLane]]);
+  const s = await on("e");
+  log("signature needed (free): launch a vault for " + p.trader + " with fast route " + fastLane);
+  $("now").textContent = "Check your wallet: sign the message (no gas, no money moves)";
+  const signature = await s.signTypedData({name: "TraderVaults", version: "1", chainId: 99901, verifyingContract: SYS.e.factory},
+    {Launch: [{name: "trader", type: "address"}, {name: "fastLane", type: "address"}]}, {trader: p.trader, fastLane});
+  const r = await (await fetch(KEEPER + "/launch", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({trader: p.trader, fastLane, signature})})).json();
+  need(!r.error, "keeper refused: " + r.error);
+  try { localStorage.setItem("launch.trader", p.trader); } catch (e) {}
+  $("now").textContent = ""; log("launch accepted by the keeper. Nothing more to approve.");
+}
+
+async function keeperStatus() { return (await fetch(KEEPER + "/status")).json(); }
+async function keeperPower(turnOn) {
+  need(isAdmin(), "Connect the admin wallet " + SYS.admin + " to sign.");
+  const k = await keeperStatus(), t = Math.floor(Date.now() / 1000);
+  const s = signer || await on("e");
+  const message = "Vault keeper for " + k.account.toLowerCase() + ": turn " + (turnOn ? "ON" : "OFF") + " at " + t;
+  $("now").textContent = "Check your wallet: sign the message (no gas, no money moves)";
+  const signature = await s.signMessage(message);
+  const r = await (await fetch(KEEPER + "/power", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({on: turnOn, ts: t, signature})})).json();
+  need(!r.error, "keeper refused: " + r.error); $("now").textContent = ""; log("keeper switched " + (turnOn ? "ON" : "OFF"));
+}
+async function fundGas() {
+  const s = await on("h");
+  need((await R.h.getBalance(me)) > ethers.parseEther("0.31"), "This wallet has less than 0.31 HYPE on HyperEVM.");
+  await tx("send 0.3 HYPE to the keeper", s.sendTransaction({to: SYS.operator, value: ethers.parseEther("0.3")}));
+}
+async function fundUsdc() {
+  const s = await on("h");
+  need((await C("h", A.usdcH, ERC20).balanceOf(me)) >= 2000000n, "This wallet has less than 2 USDC on HyperEVM.");
+  await tx("send 2 USDC to the factory", C("h", A.usdcH, ERC20, s).transfer(SYS.h.factory, 2000000n));
+}
+
+async function refresh() {
+  if (busy) return; busy = true;
+  try {
+    if (me) kv($("wallet"), [["Wallet", me], ["Role", isAdmin() ? "the admin: can sign the launch" : "not the admin: can fund the keeper, cannot sign the launch"], ["Admin wallet", SYS.admin]]);
+    let k = null;
+    try { k = K = await keeperStatus(); } catch (e) { kv($("keeper"), [["State", "could not reach the keeper"]]); }
+    const [float, gasH] = await Promise.all([C("h", A.usdcH, ERC20).balanceOf(SYS.h.factory), R.h.getBalance(SYS.operator)]);
+    const built = await hasCode("e", SYS.e.factory) && await hasCode("h", SYS.h.factory);
+    kv($("needs"), [["Keeper (send HYPE here)", SYS.operator], ["Keeper gas on HyperEVM", fmt(gasH, 18) + " HYPE" + (!built && gasH < ethers.parseEther("0.25") ? " (needs 0.25 to start)" : "")],
+      ["Keeper gas on Elysium", (k ? k.gasHypeElysium : "?") + " HYPE"], ["Factory (send USDC here)", SYS.h.factory], ["USDC at the factory", "$" + fmt(float) + (float < 2000000n ? " (needs 2 per new vault)" : "")], ["System set up", built ? "yes" : "not yet (the keeper does it after you sign)"]]);
+    if (k) {
+      const last = k.last ? Math.round((Date.now() - k.last.t) / 1000) + " s ago: " + k.last.result : "none yet";
+      kv($("keeper"), [["State", k.on ? "ON" : "OFF"], ["Launch", k.launch ? (k.launch.done ? "done" : k.launch.note || "starting") : "not asked yet"], ["Last copy check", last], ["Last upkeep", k.lastUpkeep ? Math.round((Date.now() - k.lastUpkeep.t) / 1000) + " s ago: " + k.lastUpkeep.result : "none yet"], ["Last error", k.lastError || "none"], ["Recent", (k.log || []).slice(-4).map(l => new Date(l.t).toISOString().slice(11, 19) + " " + l.msg).join(" | ") || "nothing"]]);
+    }
+    const trader = (k && k.launch && k.launch.trader) || null;
+    if (!trader) {
+      const fundsOk = float >= 2000000n && (built || gasH >= ethers.parseEther("0.25"));
+      $("guidetext").textContent = fundsOk ? "Ready. Connect the admin wallet, paste the trader's address and press Sign to launch." : "Step 1: the keeper needs 0.3 HYPE and the factory needs 2 USDC, both on HyperEVM. Then step 2.";
+      return;
+    }
+    $("trader").value = trader; $("run").disabled = true; $("run").textContent = "Signed";
+    const p = place(trader);
+    if (!k.launch.done) { $("guidetext").textContent = "Launching, nothing to approve. Keeper says: " + (k.launch.note || "starting") + "."; }
+    const rows = [["Trader", trader], ["Vault and coin (Elysium)", p.vault], ["Hyperliquid account (HyperEVM)", p.account], ["Custody box (HyperEVM)", p.box], ["Fast route address", k.launch.fastLane]];
+    if (await hasCode("h", p.account)) {
+      const core = C("h", p.account, ABI.core), exists = await core.coreAccountExists();
+      rows.push(["Hyperliquid account open", exists ? "yes" : "not yet"]);
+      if (exists) rows.push(["On Hyperliquid", "$" + fmt(await core.coreEquity())]);
+      rows.push(["In the custody box", "$" + fmt(await C("h", p.box, ABI.box).idle())]);
+    }
+    if (await hasCode("e", p.vault)) {
+      const v = C("e", p.vault, ABI.vault), pool = C("e", p.pool, ABI.pool), ad = C("e", p.adapter, ABI.adapter);
+      const [price, total, idle, supply, sym, held, opened, settled, flying, last] = await Promise.all([v.sharePrice(), v.totalAssets(), v.idleAssets(), v.outstandingSupply(), v.symbol(), pool.held(), pool.opened(), ad.isSettled(), ad.fastInFlight(), ad.last()]);
+      rows.push(["Coin price", "$" + fmt(price, 6, 6)], ["Vault value", "$" + fmt(total)], ["Coins held by people", fmt(supply, 18)], ["Spare USDC in the vault", "$" + fmt(idle)],
+        ["Coin market", opened ? "open: offering " + fmt(held.coins, 18, 0) + " coins, bidding $" + fmt(held.assets) : "not open yet"],
+        ["On the fast route", "$" + fmt(flying)], ["Open for mint and redeem", settled ? "yes" : "no, waiting for a report"],
+        ["Last report", last.seq === 0n ? "none yet" : Math.round(Date.now() / 1000 - Number(last.timestamp)) + " s ago, $" + fmt(last.holdings)]);
+      kv($("coin"), [["Coin", sym], ["Address (Elysium)", p.vault], ["Price", "$" + fmt(price, 6, 6)]]);
+      $("l-relay").href = "https://relay.link/swap"; $("l-dex").href = "https://dexscreener.com/elysium/" + p.vault;
+      if (k.launch.done) $("guidetext").textContent = !k.on ? "Launched, but the keeper is OFF." : !opened ? "Launched. The keeper is opening the coin's market." : "Live. Buy the coin in another app; the keeper sends the money to trade and brings it back by itself.";
+    }
+    kv($("status"), rows);
+  } catch (e) { log("refresh failed: " + (e.shortMessage || e.message)); }
+  finally { busy = false; }
+}
+function showErr(e) { const m = (e && (e.shortMessage || e.reason || (e.info && e.info.error && e.info.error.message) || e.message)) || String(e); $("now").textContent = ""; $("err").textContent = "Stopped: " + m; log("STOPPED: " + m); }
+function guard(btn, fn) { btn.onclick = async () => { $("err").textContent = ""; btn.disabled = true; try { if (!me) { $("now").textContent = "Connecting to your wallet…"; await connect(); } await fn(); } catch (e) { showErr(e); } btn.disabled = false; refresh(); }; }
+guard($("run"), launch); guard($("f-gas"), fundGas); guard($("f-usdc"), fundUsdc);
+guard($("k-on"), () => keeperPower(true)); guard($("k-off"), () => keeperPower(false));
+$("connect").onclick = () => { $("err").textContent = ""; connect().then(refresh).catch(showErr); };
+$("refresh").onclick = refresh;
+$("copylog").onclick = async () => { try { await navigator.clipboard.writeText(lines.join("\n")); log("log copied"); } catch (e) { log("could not copy; select the text instead"); } };
+try { const t = localStorage.getItem("launch.trader"); if (t) $("trader").value = t; } catch (e) {}
+refresh(); setInterval(refresh, 8000);
+</script>
+</body>
+</html>
