@@ -36,7 +36,7 @@ pre{background:var(--code);border-radius:8px;padding:10px;margin:8px 0 0;font:12
 <h1>Launch a vault</h1>
 <p class="mute">Mainnet, real money. One free signature from the admin wallet launches a vault for one trader: a coin on Elysium anyone can buy in other apps, and a Hyperliquid account that copies the trader. The keeper sends every transaction; this page holds no keys.</p>
 <p class="warn">The contracts are not audited and the admin wallet can change them. Only use money you can lose.</p>
-<p class="mute" id="diag">Launch page version 1. Checking for a wallet…</p>
+<p class="mute" id="diag">Launch page version 2. Checking for a wallet…</p>
 
 <div class="card" style="border-color:var(--go)">
   <h2>Where things stand</h2>
@@ -120,7 +120,7 @@ window.addEventListener("eip6963:announceProvider", e => { if (!announced) annou
 window.dispatchEvent(new Event("eip6963:requestProvider"));
 const eth = () => window.ethereum || announced;
 const $ = id => document.getElementById(id);
-function diag() { $("diag").textContent = "Launch page version 1. Wallet in this browser: " + (eth() ? "found" : "NOT found (open this page inside Rabby's own browser tab)") + (me ? ". Connected." : "."); }
+function diag() { $("diag").textContent = "Launch page version 2. Wallet in this browser: " + (eth() ? "found" : "NOT found (open this page inside Rabby's own browser tab)") + (me ? ". Connected." : "."); }
 setTimeout(diag, 600); setTimeout(diag, 2500);
 const fmt = (v, d = 6, p = 4) => Number(ethers.formatUnits(v, d)).toLocaleString("en-US", {maximumFractionDigits: p});
 const lines = [];
@@ -288,6 +288,7 @@ guard($("k-on"), () => keeperPower(true)); guard($("k-off"), () => keeperPower(f
 $("connect").onclick = () => { $("err").textContent = ""; connect().then(refresh).catch(showErr); };
 $("refresh").onclick = refresh;
 $("copylog").onclick = async () => { try { await navigator.clipboard.writeText(lines.join("\n")); log("log copied"); } catch (e) { log("could not copy; select the text instead"); } };
+$("trader").value = "0x079205De58472e74EaE2ac52D943110cE2c8BE15"; // risk's choice for the first vault (2026-12-01): their Pump wallet
 try { const t = localStorage.getItem("launch.trader"); if (t) $("trader").value = t; } catch (e) {}
 refresh(); setInterval(refresh, 8000);
 </script>
