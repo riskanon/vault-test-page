@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Vault settings</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14171c;--mute:#5b6470;--line:#d9dde3;--go:#0b6bcb;--goink:#fff;--warn:#b42318;--ok:#177245;--code:#eef1f5}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1216;--card:#181c22;--ink:#e8ebef;--mute:#9aa4b1;--line:#2a313b;--go:#3b8ee6;--goink:#fff;--warn:#ff8a7a;--ok:#5fd39a;--code:#11151a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,Helvetica,Arial,sans-serif;padding:16px 16px 60px}
+main{max-width:640px;margin:0 auto}
+h1{font-size:22px;margin:4px 0 2px}
+h2{font-size:16px;margin:0 0 4px}
+p{margin:6px 0}
+.mute{color:var(--mute);font-size:14px}
+.warn{color:var(--warn);font-size:14px;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.step{display:grid;grid-template-columns:1fr;gap:8px}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 14px;background:var(--go);color:var(--goink);min-height:44px;width:100%}
+button.alt{background:transparent;color:var(--go);border:1px solid var(--go)}
+button:disabled{opacity:.45}
+input{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+pre{background:var(--code);border-radius:8px;padding:10px;margin:8px 0 0;font:12.5px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;max-height:340px;overflow:auto}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:14px}
+.kv b{font-weight:600;color:var(--mute)}
+.kv span{word-break:break-all;font-variant-numeric:tabular-nums}
+.num{display:inline-block;min-width:22px;height:22px;border-radius:11px;background:var(--line);text-align:center;font-size:13px;font-weight:700;line-height:22px;margin-right:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>Vault settings</h1>
+<p class="mute">Mainnet. The tuning numbers for the vaults, changed by the admin wallet. Each change is one transaction signed by your wallet; this page holds no keys. A number set for one vault beats a number set for all, which beats the built-in default.</p>
+<p class="mute" id="diag">Settings page version 1. Checking for a wallet…</p>
+
+<div class="card" style="border-color:var(--go)">
+  <h2>Where things stand</h2>
+  <p id="guidetext" style="font-weight:600">Loading…</p>
+  <p id="now" style="font-weight:600;margin-top:10px"></p>
+  <p id="err" class="warn" style="margin-top:10px"></p>
+</div>
+
+<div class="card">
+  <h2>Applies to</h2>
+  <div class="step">
+    <button class="alt" id="s-one">This vault only</button>
+    <input id="vault" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="alt" id="s-all">Every vault</button>
+  </div>
+  <p class="mute" id="scope" style="margin-top:8px"></p>
+</div>
+
+<div id="rows"></div>
+
+<div class="card">
+  <h2>Make the coin's market use the new numbers now</h2>
+  <p class="mute">The offer and the bid are reposted on the next trade or value change. This reposts them straight away (one transaction on Elysium, from any wallet).</p>
+  <button class="alt" id="requote">Repost the offer and bid now</button>
+</div>
+
+<div class="card">
+  <h2>You</h2>
+  <button id="connect">Connect wallet</button>
+  <div class="kv" id="wallet" style="margin-top:10px"></div>
+</div>
+
+<div class="card">
+  <h2>Log</h2>
+  <div class="row"><button class="alt" id="copylog">Copy log</button></div>
+  <pre id="log">Nothing yet.</pre>
+</div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+<script>
+"use strict";
+const SYS = {"admin":"0xB7203219CF90a369a7751B94cD449Ff16eC04Cfb","operator":"0xC78519b0751cA3C1A486aE7E6556f4ed5EEc0c75","hashes":{"vault":"0xf37219c3b622d3f011954a4acdc0133d7c4dde76fa26a89021dde4d5c7049be8","adapter":"0xf70d659ac786d546c24e5557a3fc2e825be5636cc449b4daf746cbbacd66717f","box":"0x1b93eef4a3f7c6e37668c0d7e51e14258a4c7d6f3292c71337a759f42019a849","account":"0x40313b3630a558509edd22f2c096e2a6e51e63987cd0c6dbe441ac977c371da8"},"h":{"settings":"0x65c052b6dF6EC66dd595F6D308D42E8AdE64bCB2","messenger":"0x34e0A1798Af91d07b57040A5d95E4C3E84DC1bC3","coreBeacon":"0x9a66268a59fa41469FD66dCaEe57822B7B11bc4d","boxBeacon":"0x8135224d03cBc0983ef157CA3AdAcd5B437d6670","factory":"0xe9D58cB0B2866fa09e16472B0069a37Bd13c4af1"},"e":{"settings":"0x65c052b6dF6EC66dd595F6D308D42E8AdE64bCB2","messenger":"0xACa36A678C1eAb91e290d9Fc51D5331aeb854608","poolBeacon":"0x06928d43a65a6Cd5efe07ce210121b3309731644","vaultBeacon":"0xb2703dC90e02B4D8cD27B543Be482CCF546f28E4","coreBeacon":"0xb71bC36Bd6Fa2fCd136b08937714DBaa5b3304D8","factory":"0x07d0806642D0ee4c760eDfE6B673272A53Fa9Cc8"}};
+const FIRST_VAULT = "0x958f18E4B4Fc0b7999B3DDB25B26C825Dd697854"; // V0792
+const NET = {
+  h: {id: 999, hex: "0x3e7", name: "HyperEVM", rpc: "https://rpc.hyperliquid.xyz/evm"},
+  e: {id: 99901, hex: "0x1863d", name: "Elysium", rpc: "https://rpc.elysium.kinetiq.xyz"},
+};
+// What each number means, where it lives, its built-in default, and how it is written on chain.
+// `on` names which of the vault's contracts reads it: the override is keyed by that contract.
+const KEYS = [
+  {key: "minOffer", net: "e", on: "vault", unit: "coins", scale: 18, def: "10000", title: "Smallest stock of unsold coins on offer", about: "The vault always offers at least this many new coins in its market, so a big first buy can fill. They count in the coin's supply, so a large number makes trackers show a market cap far above the money in the vault."},
+  {key: "keepBps", net: "e", on: "vault", unit: "% of the vault", scale: 2, def: "20", title: "Kept on Elysium for sellers", about: "The share of the vault that is not sent to trade. More means bigger instant sells and less exposure to the trader."},
+  {key: "bidBps", net: "e", on: "vault", unit: "% of the sellers' cash", scale: 2, def: "90", title: "Posted as the bid", about: "How much of the sellers' cash is on offer to sellers at once."},
+  {key: "minSend", net: "e", on: "vault", unit: "USDC", scale: 6, def: "20", title: "Smallest batch sent to trade", about: "The bridge has a fixed cost per transfer, so small amounts wait."},
+  {key: "sendInterval", net: "e", on: "vault", unit: "seconds", scale: 0, def: "600", title: "Shortest time between batches sent to trade", about: "Each batch closes buying and selling for about two minutes."},
+  {key: "maxReportAge", net: "e", on: "adapter", unit: "seconds", scale: 0, def: "3600", title: "Oldest account report the vault will act on", about: "Past this age the vault stops minting, redeeming and paying out until a new report lands."},
+  {key: "fastSettle", net: "e", on: "adapter", unit: "seconds", scale: 0, def: "120", title: "Wait after a fast send before trusting a report", about: "A report made this long after money left is taken to include it."},
+  {key: "copySlippageBps", net: "h", on: "account", unit: "%", scale: 2, def: "1", title: "How far past the market price a copy order may go", about: "Orders are immediate-or-cancel within this distance."},
+  {key: "copyCooldownBlocks", net: "h", on: "account", unit: "blocks", scale: 0, def: "5", title: "Blocks between copy orders in one market", about: "About one second per block."},
+  {key: "minOrderUsd6", net: "h", on: "account", unit: "USDC", scale: 6, def: "10", title: "Smallest copy order", about: "Smaller adjustments are skipped unless they close a position."},
+  {key: "settleBlocks", net: "h", on: "account", unit: "blocks", scale: 0, def: "5", title: "Blocks after money moves before the account's value is trusted", about: ""},
+  {key: "minPut", net: "h", on: "box", unit: "USDC", scale: 6, def: "1", title: "Smallest amount moved into the Hyperliquid account", about: ""},
+];
+const SETTINGS = ["function set(address vault, bytes32 key, uint248 value)", "function clear(address vault, bytes32 key)", "function forAll(bytes32) view returns (bool set, uint248 value)", "function forOne(address, bytes32) view returns (bool set, uint248 value)", "function owner() view returns (address)"];
+const coder = ethers.AbiCoder.defaultAbiCoder();
+const R = {h: new ethers.JsonRpcProvider(NET.h.rpc, 999, {staticNetwork: true, batchMaxCount: 1}), e: new ethers.JsonRpcProvider(NET.e.rpc, 99901, {staticNetwork: true, batchMaxCount: 1})};
+let signer = null, me = null, announced = null, scopeAll = false, busy = false;
+window.addEventListener("eip6963:announceProvider", e => { if (!announced) announced = e.detail && e.detail.provider; diag(); });
+window.dispatchEvent(new Event("eip6963:requestProvider"));
+const eth = () => window.ethereum || announced;
+const $ = id => document.getElementById(id);
+function diag() { $("diag").textContent = "Settings page version 1. Wallet in this browser: " + (eth() ? "found" : "NOT found (open this page inside Rabby's own browser tab)") + (me ? ". Connected." : "."); }
+setTimeout(diag, 600); setTimeout(diag, 2500);
+const lines = [];
+function log(s) { lines.push(new Date().toISOString().slice(11, 19) + " " + s); $("log").textContent = lines.join("\n"); $("log").scrollTop = 1e9; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function need(c, m) { if (!c) throw new Error(m); }
+function kv(el, rows) { el.innerHTML = ""; for (const [k, v] of rows) { const b = document.createElement("b"); b.textContent = k; const s = document.createElement("span"); s.textContent = v; el.append(b, s); } }
+const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+const isAdmin = () => same(me, SYS.admin);
+const settings = (net, run) => new ethers.Contract(SYS[net].settings, SETTINGS, run || R[net]);
+const show = (k, raw) => k.scale === 2 ? String(Number(raw) / 100) : k.scale ? ethers.formatUnits(raw, k.scale).replace(/\.0$/, "") : raw.toString();
+const parse = (k, text) => { const t = String(text).trim(); need(/^\d+(\.\d+)?$/.test(t), "Enter a plain number."); return k.scale === 2 ? BigInt(Math.round(Number(t) * 100)) : ethers.parseUnits(t, k.scale); };
+
+/** A vault's contracts, worked out the way the factories do. */
+function place(vault) {
+  // The page is given the coin's address; the other contracts hang off the same trader, which the page reads from the coin.
+  return vault;
+}
+async function contractsOf(vaultAddr) {
+  const v = new ethers.Contract(vaultAddr, ["function trader() view returns (address)", "function core() view returns (address)", "function quotePool() view returns (address)"], R.e);
+  const [trader, adapter, pool] = await Promise.all([v.trader(), v.core(), v.quotePool()]);
+  const salt = ethers.keccak256(coder.encode(["address"], [trader]));
+  const at = (factory, hash) => ethers.getCreate2Address(factory, salt, hash);
+  return {vault: vaultAddr, adapter, pool, box: at(SYS.h.factory, SYS.hashes.box), account: at(SYS.h.factory, SYS.hashes.account)};
+}
+let C1 = null; // the chosen vault's contracts
+
+async function connect() {
+  const e = eth();
+  if (!e) throw new Error("No wallet found in this browser. Open this page inside Rabby's browser.");
+  const accounts = await e.request({method: "eth_requestAccounts", params: []});
+  need(accounts && accounts.length, "The wallet did not share an address.");
+  me = ethers.getAddress(accounts[0]);
+  $("connect").textContent = "Connected"; log("connected " + me); diag();
+  if (e.on && !connect.wired) { connect.wired = true; e.on("accountsChanged", a => { me = a && a.length ? ethers.getAddress(a[0]) : null; signer = null; log("wallet changed to " + me); refresh(); }); }
+}
+async function on(net) {
+  const e = eth(), n = NET[net];
+  const req = (method, params) => e.request({method, params: params || []});
+  if (parseInt(await req("eth_chainId"), 16) !== n.id) {
+    $("now").textContent = "Switching your wallet to " + n.name + "…";
+    try { await req("wallet_switchEthereumChain", [{chainId: n.hex}]); }
+    catch (err) {
+      try { await req("wallet_addEthereumChain", [{chainId: n.hex, chainName: n.name, nativeCurrency: {name: "HYPE", symbol: "HYPE", decimals: 18}, rpcUrls: [n.rpc]}]); }
+      catch (err2) { throw new Error("Could not switch the wallet to " + n.name + ". Add or pick that network in Rabby, then press again."); }
+    }
+    for (let i = 0; i < 10 && parseInt(await req("eth_chainId"), 16) !== n.id; i++) await sleep(500);
+    need(parseInt(await req("eth_chainId"), 16) === n.id, "The wallet is not on " + n.name + ". Switch it in Rabby, then press again.");
+  }
+  signer = await (new ethers.BrowserProvider(e)).getSigner();
+  $("now").textContent = "";
+  return signer;
+}
+async function tx(label, promise) {
+  log(label + ": waiting for your wallet…"); $("now").textContent = "Check your wallet: approve \"" + label + "\"";
+  const t = await promise; log(label + ": sent " + t.hash);
+  const r = await t.wait(); log(label + ": " + (r.status === 1 ? "confirmed" : "FAILED"));
+  if (r.status !== 1) throw new Error(label + " failed");
+  $("now").textContent = ""; return r;
+}
+const target = k => scopeAll ? ethers.ZeroAddress : C1[k.on];
+
+async function change(k, clearIt) {
+  need(isAdmin(), "Connect the admin wallet " + SYS.admin + ". This wallet is " + me + ".");
+  need(scopeAll || C1, "Enter the vault's coin address first.");
+  const gas = await R[k.net].getBalance(me);
+  need(gas > ethers.parseEther("0.002"), "The admin wallet needs a little HYPE on " + NET[k.net].name + " for gas (it has " + ethers.formatEther(gas) + "). Send it about 0.02.");
+  const key = ethers.encodeBytes32String(k.key), who = target(k), where = scopeAll ? "every vault" : "this vault";
+  const s = await on(k.net);
+  if (clearIt) { await tx("remove the override of \"" + k.title + "\" for " + where, settings(k.net, s).clear(who, key)); return; }
+  const value = parse(k, $("in-" + k.key).value);
+  if (k.unit.startsWith("%")) need(value <= 10000n, "A percentage cannot be over 100.");
+  await tx("set \"" + k.title + "\" to " + $("in-" + k.key).value + " " + k.unit + " for " + where, settings(k.net, s).set(who, key, value));
+}
+async function requote() {
+  need(C1, "Enter the vault's coin address first.");
+  const s = await on("e");
+  await tx("repost the offer and bid", new ethers.Contract(C1.pool, ["function recenter()"], s).recenter());
+}
+
+function build() {
+  const host = $("rows"); host.innerHTML = "";
+  for (const k of KEYS) {
+    const card = document.createElement("div"); card.className = "card";
+    card.innerHTML = '<h2></h2><p class="mute"></p><div class="kv" id="kv-' + k.key + '"></div><div class="row" style="margin-top:10px"><input id="in-' + k.key + '" inputmode="decimal" autocomplete="off"><span class="mute" style="flex:0 0 auto"></span></div><div class="step" style="margin-top:8px"><button id="set-' + k.key + '">Set</button><button class="alt" id="clr-' + k.key + '">Remove this override</button></div>';
+    card.querySelector("h2").textContent = k.title;
+    card.querySelector("p").textContent = (k.about ? k.about + " " : "") + "(" + NET[k.net].name + ")";
+    card.querySelector("span.mute").textContent = k.unit;
+    host.append(card);
+    guard($("set-" + k.key), () => change(k, false)); guard($("clr-" + k.key), () => change(k, true));
+  }
+}
+async function refresh() {
+  if (busy) return; busy = true;
+  try {
+    if (me) kv($("wallet"), [["Wallet", me], ["Role", isAdmin() ? "the admin: can change settings" : "not the admin: cannot change settings"], ["Admin wallet", SYS.admin]]);
+    const addr = $("vault").value.trim();
+    if (ethers.isAddress(addr) && (!C1 || !same(C1.vault, addr))) { try { C1 = await contractsOf(ethers.getAddress(addr)); } catch (e) { C1 = null; log("that address is not one of our coins"); } }
+    $("scope").textContent = scopeAll ? "Changes apply to EVERY vault, unless a vault has its own number." : "Changes apply to this vault only: " + (C1 ? C1.vault : "(enter its coin address)");
+    $("s-all").className = scopeAll ? "" : "alt"; $("s-one").className = scopeAll ? "alt" : "";
+    for (const k of KEYS) {
+      const key = ethers.encodeBytes32String(k.key), S = settings(k.net);
+      const [all, one] = await Promise.all([S.forAll(key), C1 ? S.forOne(C1[k.on], key) : Promise.resolve(null)]);
+      const rows = [["Built-in default", k.def + " " + k.unit], ["Set for every vault", all.set ? show(k, all.value) + " " + k.unit : "not set"]];
+      if (C1) rows.push(["Set for this vault", one.set ? show(k, one.value) + " " + k.unit : "not set"], ["In force for this vault", (one.set ? show(k, one.value) : all.set ? show(k, all.value) : k.def) + " " + k.unit]);
+      kv($("kv-" + k.key), rows);
+    }
+    $("guidetext").textContent = !me ? "Connect the admin wallet to change anything. Reading works without it." : isAdmin() ? "Admin connected. Pick what the change applies to, enter a number and press Set." : "This wallet is not the admin. Switch to " + SYS.admin + " in Rabby.";
+  } catch (e) { log("refresh failed: " + (e.shortMessage || e.message)); }
+  finally { busy = false; }
+}
+function showErr(e) { const m = (e && (e.shortMessage || e.reason || (e.info && e.info.error && e.info.error.message) || e.message)) || String(e); $("now").textContent = ""; $("err").textContent = "Stopped: " + m; log("STOPPED: " + m); }
+function guard(btn, fn) { btn.onclick = async () => { $("err").textContent = ""; btn.disabled = true; try { if (!me) { $("now").textContent = "Connecting to your wallet…"; await connect(); } await fn(); } catch (e) { showErr(e); } btn.disabled = false; refresh(); }; }
+build();
+$("vault").value = FIRST_VAULT;
+$("s-one").onclick = () => { scopeAll = false; refresh(); };
+$("s-all").onclick = () => { scopeAll = true; refresh(); };
+$("vault").onchange = refresh;
+guard($("requote"), requote);
+$("connect").onclick = () => { $("err").textContent = ""; connect().then(refresh).catch(showErr); };
+$("copylog").onclick = async () => { try { await navigator.clipboard.writeText(lines.join("\n")); log("log copied"); } catch (e) { log("could not copy; select the text instead"); } };
+refresh(); setInterval(refresh, 20000);
+</script>
+</body>
+</html>
